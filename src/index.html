@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HuskyPet</title>
+  </head>
+  <body>
+    <div id="pet-shell">
+      <div id="ground-glow" aria-hidden="true"></div>
+      <div id="hint" class="show">
+        <strong>Husky Pet</strong>
+        <span>HTML 已加载，等待 Three.js 启动</span>
+      </div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div id="ui">
+      <button id="btn-quit" title="退出">✕</button>
+    </div>
+    <div id="status"></div>
+    <script>
+      const hintEl = document.getElementById('hint');
+      const statusEl = document.getElementById('status');
+
+      function showBootError(message) {
+        if (hintEl) {
+          hintEl.innerHTML = `<strong>Husky Pet</strong><span>${message}</span>`;
+          hintEl.classList.add('show');
+        }
+        if (statusEl) {
+          statusEl.textContent = message;
+          statusEl.classList.add('show');
+        }
+      }
+
+      window.addEventListener('error', (event) => {
+        showBootError(`启动错误: ${event.message}`);
+      });
+
+      window.addEventListener('unhandledrejection', (event) => {
+        const message = event.reason?.message || String(event.reason);
+        showBootError(`Promise 错误: ${message}`);
+      });
+    </script>
+    <script type="module">
+      import('./main.js').catch((error) => {
+        const message = error?.message || String(error);
+        const hint = document.getElementById('hint');
+        const status = document.getElementById('status');
+        if (hint) {
+          hint.innerHTML = `<strong>Husky Pet</strong><span>模块加载失败: ${message}</span>`;
+          hint.classList.add('show');
+        }
+        if (status) {
+          status.textContent = `模块加载失败: ${message}`;
+          status.classList.add('show');
+        }
+        console.error('Failed to import main.js:', error);
+      });
+    </script>
+  </body>
+</html>
