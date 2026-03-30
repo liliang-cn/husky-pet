@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.liliang.husky-pet",
   "build": {
-    "frontendDist": ".."
+    "frontendDist": "../dist"
   },
   "app": {
     "macOSPrivateApi": true,

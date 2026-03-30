@@ -1,7 +1,26 @@
-# Tauri + Vanilla
+# Husky Pet
 
-This template should help get you started developing with Tauri in vanilla HTML, CSS and Javascript.
+一个基于 Tauri + Three.js 的桌面哈士奇宠物。
 
-## Recommended IDE Setup
+## 主要目录
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- `src/`: Three.js 前端与桌宠交互逻辑
+- `src-tauri/`: Tauri 原生窗口、托盘与本地控制 API
+- `mcp-server/`: `stdio` MCP server，负责把 MCP tool 调用转发到 app HTTP 控制口
+- `docs/mcp-control-architecture.md`: 这次 MCP 控制链路问题的复盘文档
+
+## 当前控制架构
+
+```text
+MCP Client
+  -> stdio
+  -> mcp-pet-server
+  -> HTTP (127.0.0.1:47831)
+  -> Tauri app
+  -> front-end pet controller
+```
+
+## 参考文档
+
+- [MCP 控制链路复盘](./docs/mcp-control-architecture.md)
+- [MCP Server 说明](./mcp-server/README.md)

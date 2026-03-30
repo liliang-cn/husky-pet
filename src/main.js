@@ -13,6 +13,8 @@ const hintEl = document.getElementById('hint');
 const groundGlowEl = document.getElementById('ground-glow');
 let statusTimeout = null;
 let hintTimeout = null;
+const MCP_CONTROL_URL = 'http://127.0.0.1:47831';
+const pendingExternalCommands = [];
 
 function showStatus(text, duration = 2500) {
   statusEl.textContent = text;
@@ -27,6 +29,41 @@ function showHint(text, duration = 4200) {
   hintEl.classList.add('show');
   clearTimeout(hintTimeout);
   hintTimeout = setTimeout(() => hintEl.classList.remove('show'), duration);
+}
+
+function buildPetStatePayload() {
+  return {
+    visible: !document.hidden,
+    walking: isWalking,
+    currentAction: currentAction?._clip?.name ?? null,
+    availableActions: allClips.map((clip) => clip.name),
+  };
+}
+
+function reportPetState() {
+  if (!isLoaded) return;
+  const payload = buildPetStatePayload();
+  fetch(`${MCP_CONTROL_URL}/state`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(payload),
+  }).catch((error) => {
+    console.error('Failed to report pet state:', error);
+  });
+  invoke('report_pet_state', { payload }).catch(() => {});
+}
+
+function shouldDeferExternalCommand(command) {
+  if (isLoaded) return false;
+  return !['show_window', 'hide_window', 'toggle_visibility'].includes(command?.kind);
+}
+
+function flushPendingExternalCommands() {
+  if (!isLoaded || pendingExternalCommands.length === 0) return;
+  const queued = pendingExternalCommands.splice(0, pendingExternalCommands.length);
+  for (const command of queued) {
+    void handleExternalControlCommand(command);
+  }
 }
 
 function setWindowHovered(hovered) {
@@ -176,6 +213,7 @@ function playClip(name, loop = true, onFinish = null) {
   }
   next.play();
   currentAction = next;
+  reportPetState();
   if (!loop && onFinish) {
     const handler = (e) => {
       if (e.action === next) {
@@ -236,6 +274,8 @@ function handleLoadedGltf(gltf) {
   scene.remove(loadingMarker);
   showHint('左键互动，拖动旋转，双击奔跑，右键复位');
   showStatus('哈士奇已上线');
+  reportPetState();
+  flushPendingExternalCommands();
 }
 
 async function loadModel() {
@@ -336,6 +376,7 @@ async function startWalking() {
     `桌面坐标模式: x ${Math.round(desktopWalkState.petDesktopX)}`,
     3600,
   );
+  reportPetState();
 }
 
 function stopWalking() {
@@ -347,6 +388,7 @@ function stopWalking() {
   desktopWalkState.lastWindowY = Number.NaN;
   frameModel();
   updateGroundGlow();
+  reportPetState();
 }
 
 function setModelFacing(dir, immediate = false) {
@@ -425,6 +467,77 @@ function updateFacingRotation(delta) {
   facingRotationY += angleDelta * step;
   applyModelRotation();
 }
+
+function normalizeActionName(name) {
+  return String(name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+}
+
+function performNamedAction(name) {
+  const normalized = normalizeActionName(name);
+  const clip = allClips.find((item) => normalizeActionName(item.name) === normalized);
+
+  if (clip) {
+    if (normalizeActionName(clip.name) === 'idle') {
+      playIdle();
+      return;
+    }
+    showStatus(`外部动作: ${clip.name}`, 1800);
+    playClip(clip.name, false, () => setTimeout(playIdle, 250));
+    return;
+  }
+
+  if (normalized === 'random') {
+    triggerModelInteraction();
+  }
+}
+
+async function handleExternalControlCommand(command) {
+  if (!command?.kind) return;
+  showStatus(`MCP: ${command.kind}`, 2200);
+
+  switch (command.kind) {
+    case 'show_window':
+      await invoke('show_window');
+      break;
+    case 'hide_window':
+      await invoke('hide_window');
+      break;
+    case 'toggle_visibility':
+      if (document.hidden) {
+        await invoke('show_window');
+      } else {
+        await invoke('hide_window');
+      }
+      break;
+    case 'start_walking':
+      await invoke('show_window');
+      await startWalking();
+      break;
+    case 'stop_walking':
+      playIdle();
+      break;
+    case 'reset_pose':
+      resetModelPoseFacingViewer();
+      break;
+    case 'play_action':
+      performNamedAction(command.name);
+      break;
+    default:
+      break;
+  }
+}
+
+window.__HUSKY_PET_CONTROL__ = (command) => {
+  if (!command?.kind) return;
+  if (shouldDeferExternalCommand(command)) {
+    pendingExternalCommands.push(command);
+    return;
+  }
+  void handleExternalControlCommand(command);
+};
 
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
@@ -648,6 +761,7 @@ function resetModelPoseFacingViewer() {
   updateGroundGlow();
   playIdle();
   showStatus('已经恢复到初始状态');
+  reportPetState();
 }
 
 function resetPointerState() {
@@ -778,6 +892,10 @@ canvas.addEventListener('gestureend', (e) => {
   e.preventDefault();
 }, { passive: false });
 
+window.addEventListener('beforeunload', () => {
+  delete window.__HUSKY_PET_CONTROL__;
+});
+
 let idleTimer = 0;
 let idleInterval = randomBetween(5, 12);
 
@@ -793,7 +911,7 @@ function updateIdleVariety(delta) {
   }
 }
 
-document.getElementById('btn-quit').addEventListener('click', () => invoke('quit'));
+document.getElementById('btn-quit').addEventListener('click', () => invoke('hide_window'));
 
 const clock = new THREE.Clock();
 function animate() {
